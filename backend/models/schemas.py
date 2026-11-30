@@ -209,9 +209,18 @@ class AdminCounts(BaseModel):
     sessions: int
 
 
+class PermissionItem(BaseModel):
+    resource: Resource
+    course: Course
+    permission: Literal["yes", "no"]
+    creator_email: str = ""
+    has_image: bool = False
+
+
 class AdminOverview(BaseModel):
     reports: list[ReportOut]
     broken: list[ResourceWithCourse]
+    permissions: list[PermissionItem] = []
     storage: StorageInfo
     counts: AdminCounts
 

@@ -6,6 +6,8 @@ from pathlib import Path
 import httpx
 from dotenv import dotenv_values
 
+PERM = {"permission": "no", "creator_email": "maker@example.com"}
+
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8001").rstrip("/") + "/api"
 ENV = dotenv_values(Path(__file__).parent.parent / ".env")
 fails: list[str] = []
@@ -51,7 +53,7 @@ imp = a.post("/admin/import-courses", json={"csv": csv_text}).json()
 check("import: 1 created, 1 skipped, 2 errors", imp.get("created") == 1 and imp.get("skipped") == 1 and len(imp.get("errors", [])) == 2, str(imp))
 
 def add_link(title="EDGE", url="https://example.com/x", **kw):
-    return c.post("/resources", data={"course_id": cid, "title": title, "type": "exams", "kind": "link", "url": url, **kw})
+    return c.post("/resources", data={"course_id": cid, "title": title, "type": "exams", **PERM, "kind": "link", "url": url, **kw})
 
 xss = add_link(title="<img src=x onerror=alert(1)>")
 check("XSS title stored literally", xss.status_code == 200 and xss.json()["title"].startswith("<img"))
@@ -68,15 +70,15 @@ upd = a.patch(f"/admin/resources/{rid}", json={"title": "Edited", "type": "notes
 check("admin edit resource (type notes drops solutions)", upd.get("title") == "Edited" and upd.get("has_solutions") is False and upd.get("url") == "https://example.org/new", str(upd))
 check("admin edit bad url 400", a.patch(f"/admin/resources/{rid}", json={"title": "E", "type": "notes", "url": "http://nope.com"}).status_code == 400)
 check("resource missing file 404", c.get("/resources/nope/open").status_code == 404)
-big = c.post("/resources", data={"course_id": cid, "title": "big", "type": "notes", "kind": "pdf"},
+big = c.post("/resources", data={"course_id": cid, "title": "big", "type": "notes", **PERM, "kind": "pdf"},
              files={"file": ("big.pdf", io.BytesIO(b"%PDF-" + b"0" * (15 * 1024 * 1024 + 10)), "application/pdf")})
 check("pdf >15MB rejected 413", big.status_code == 413, str(big.status_code))
-nofile = c.post("/resources", data={"course_id": cid, "title": "nf", "type": "notes", "kind": "pdf"})
+nofile = c.post("/resources", data={"course_id": cid, "title": "nf", "type": "notes", **PERM, "kind": "pdf"})
 check("pdf kind without file 400", nofile.status_code == 400)
 
 used0 = a.get("/admin/overview").json()["storage"]["used_bytes"]
 pdf = b"%PDF-1.4\n" + b"x" * 1000 + b"\n%%EOF\n"
-up = c.post("/resources", data={"course_id": cid, "title": "STORAGE", "type": "notes", "kind": "pdf"},
+up = c.post("/resources", data={"course_id": cid, "title": "STORAGE", "type": "notes", **PERM, "kind": "pdf"},
             files={"file": ("s.pdf", io.BytesIO(pdf), "application/pdf")})
 check("pdf upload ok", up.status_code == 200, up.text)
 used1 = a.get("/admin/overview").json()["storage"]["used_bytes"]
@@ -144,7 +146,7 @@ for course in c.get("/catalog").json()["courses"]:
 check("delete branch (now empty)", a.delete(f"/admin/branches/{bid}").status_code == 200)
 
 cat = c.get("/catalog").json()["courses"][0]["id"]
-codes = [c.post("/resources", data={"course_id": cat, "title": f"RL{i}", "type": "notes", "kind": "link", "url": "https://example.com/rl"}).status_code for i in range(14)]
+codes = [c.post("/resources", data={"course_id": cat, "title": f"RL{i}", "type": "notes", **PERM, "kind": "link", "url": "https://example.com/rl"}).status_code for i in range(14)]
 check("add rate limit kicks in with 429", 429 in codes, str(codes))
 for x in c.get(f"/courses/{cat}").json()["resources"]:
     if x["title"].startswith("RL"):

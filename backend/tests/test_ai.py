@@ -63,7 +63,8 @@ async def first_course(api) -> dict:
 
 async def add_link(api, course_id: str, title: str, **extra):
     r = await api.post("/resources", data={"course_id": course_id, "title": title, "type": "exams", "kind": "link",
-                                           "url": "https://example.com/x", **extra})
+                                           "url": "https://example.com/x", "permission": "no",
+                                           "creator_email": "maker@example.com", **extra})
     assert r.status_code == 200, r.text
     return r.json()
 

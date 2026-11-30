@@ -74,7 +74,8 @@ async def test_course_and_branch_names_only_replace_placeholders(api):
 async def test_new_uploads_and_imports_get_english(api):
     course = (await api.get("/catalog")).json()["courses"][0]
     r = await api.post("/resources", data={"course_id": course["id"], "title": "ملخص", "type": "summaries",
-                                           "kind": "link", "url": "https://example.com/s"})
+                                           "kind": "link", "url": "https://example.com/s", "permission": "no",
+                                           "creator_email": "maker@example.com"})
     assert r.status_code == 200 and r.json()["title_en"] == "Summary"
     assert (await api.post("/admin/login", json={"password": "pw"})).status_code == 200
     csv = ("code,name_ar,name_en,type,title,url,has_solutions,section\n"

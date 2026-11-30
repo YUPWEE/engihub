@@ -203,9 +203,18 @@ export interface AdminCounts {
   sessions: number;
 }
 
+export interface PermissionItem {
+  resource: Resource;
+  course: Course;
+  permission: "yes" | "no";
+  creator_email: string;
+  has_image: boolean;
+}
+
 export interface AdminOverview {
   reports: ReportOut[];
   broken: ResourceWithCourse[];
+  permissions: PermissionItem[];
   storage: StorageInfo;
   counts: AdminCounts;
 }

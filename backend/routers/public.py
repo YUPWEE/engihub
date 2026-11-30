@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 from typing import Literal, Optional
 from urllib.parse import quote
@@ -163,6 +164,35 @@ async def create_course(body: CourseIn, request: Request):
     return to_course(doc, await branch_map())
 
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+async def _read_permission(
+    permission: str, creator_email: str, image: Optional[UploadFile],
+) -> tuple[str, Optional[bytes], Optional[str]]:
+    if permission == "no":
+        email = creator_email.strip()
+        if not email:
+            raise HTTPException(status_code=400, detail="creator_email_required")
+        if not EMAIL_RE.match(email):
+            raise HTTPException(status_code=400, detail="invalid_email")
+        return email, None, None
+    data = await image.read(storage.MAX_IMAGE_BYTES + 1) if image is not None else b""
+    if not data:
+        raise HTTPException(status_code=400, detail="permission_image_required")
+    if len(data) > storage.MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="image_too_large")
+    ext = storage.image_ext(data)
+    if not ext:
+        raise HTTPException(status_code=415, detail="not_image")
+    return "", data, ext
+
+
+async def _permission_fields(permission: str, email: str, image: Optional[bytes], ext: Optional[str]) -> dict:
+    stored = await storage.save_file(image, ext) if image and ext else None
+    return {"permission": permission, "creator_email": email, "permission_image": stored}
+
+
 @router.post("/resources", response_model=Resource)
 async def create_resource(
     request: Request,
@@ -175,24 +205,32 @@ async def create_resource(
     description: str = Form("", max_length=500),
     url: str = Form(""),
     website: str = Form(""),
+    permission: Literal["yes", "no"] = Form(...),
+    creator_email: str = Form("", max_length=254),
     file: Optional[UploadFile] = File(None),
+    permission_image: Optional[UploadFile] = File(None),
 ):
     check_honeypot(website)
     await get_course_doc(course_id)
     title = title.strip()
     if not title:
         raise HTTPException(status_code=400, detail="title_required")
+    email, image, image_ext = await _read_permission(permission, creator_email, permission_image)
+    image_size = len(image) if image else 0
     if kind == "link":
         url = url.strip()
         if is_personal_contact(url):
             raise HTTPException(status_code=400, detail="contact_link_not_allowed")
         if not valid_https(url):
             raise HTTPException(status_code=400, detail="invalid_url")
+        if image_size and await storage.used_bytes() + image_size > storage.quota_bytes():
+            raise HTTPException(status_code=507, detail="storage_full")
         rate_limit(request, "add", ADD_LIMIT, ADD_WINDOW)
         res = Resource(course_id=course_id, title=title, type=type, has_solutions=has_solutions and type == "exams",
                        description=description.strip(), kind="link", url=url, source=detect_source(url),
                        link_status="unknown", **translations.english_for(title))
-        await db.resources.insert_one(res.model_dump())
+        perm = await _permission_fields(permission, email, image, image_ext)
+        await db.resources.insert_one({**res.model_dump(), **perm})
         background.add_task(moderation.screen_resource, res.id)
         semantic.schedule_sync()
         return res
@@ -204,7 +242,7 @@ async def create_resource(
         raise HTTPException(status_code=413, detail="too_large")
     if not data.startswith(b"%PDF-"):
         raise HTTPException(status_code=415, detail="not_pdf")
-    if await storage.used_bytes() + len(data) > storage.quota_bytes():
+    if await storage.used_bytes() + len(data) + image_size > storage.quota_bytes():
         raise HTTPException(status_code=507, detail="storage_full")
     rate_limit(request, "add", ADD_LIMIT, ADD_WINDOW)
     rate_limit(request, "upload", 6, ADD_WINDOW)
@@ -212,7 +250,8 @@ async def create_resource(
     res = Resource(course_id=course_id, title=title, type=type, has_solutions=has_solutions and type == "exams",
                    description=description.strip(), kind="pdf", source="pdf", file_size=len(data),
                    **translations.english_for(title))
-    await db.resources.insert_one({**res.model_dump(), "file_name": stored})
+    perm = await _permission_fields(permission, email, image, image_ext)
+    await db.resources.insert_one({**res.model_dump(), "file_name": stored, **perm})
     background.add_task(moderation.screen_resource, res.id)
     semantic.schedule_sync()
     return res

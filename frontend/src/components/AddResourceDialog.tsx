@@ -1,8 +1,8 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Check, Info, Link2, Plus, Search, Upload } from "lucide-react";
+import { Check, ImagePlus, Info, Link2, Plus, Search, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,6 +21,9 @@ import { cn } from "@/lib/utils";
 
 export type AddKind = ResourceType;
 const MAX_PDF = 15 * 1024 * 1024;
+const MAX_IMAGE = 5 * 1024 * 1024;
+const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 interface Props {
   open: boolean;
@@ -50,6 +53,20 @@ function AddForm({ courseId: initialCourseId, branchId, initialType, onDone }: O
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
   const [website, setWebsite] = useState("");
+  const [permission, setPermission] = useState<"yes" | "no" | null>(null);
+  const [creatorEmail, setCreatorEmail] = useState("");
+  const [permImage, setPermImage] = useState<File | null>(null);
+  const [permPreview, setPermPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!permImage) {
+      setPermPreview(null);
+      return;
+    }
+    const u = URL.createObjectURL(permImage);
+    setPermPreview(u);
+    return () => URL.revokeObjectURL(u);
+  }, [permImage]);
 
   const selected = catalog?.courses.find((c) => c.id === courseId);
   const matches = useMemo(
@@ -73,6 +90,15 @@ function AddForm({ courseId: initialCourseId, branchId, initialType, onDone }: O
         if (isPersonalContact(url)) throw new Error("e_contact_link_not_allowed");
         if (!isHttpsUrl(url.trim())) throw new Error("e_invalid_url");
       }
+      if (!permission) throw new Error("e_permission_required");
+      if (permission === "no") {
+        if (!creatorEmail.trim()) throw new Error("e_creator_email_required");
+        if (!EMAIL_RE.test(creatorEmail.trim())) throw new Error("e_invalid_email");
+      } else {
+        if (!permImage) throw new Error("e_permission_image_required");
+        if (permImage.size > MAX_IMAGE) throw new Error("e_image_too_large");
+        if (!IMAGE_ACCEPT.split(",").includes(permImage.type)) throw new Error("e_not_image");
+      }
 
       let cid = courseId;
       if (!cid) {
@@ -92,6 +118,9 @@ function AddForm({ courseId: initialCourseId, branchId, initialType, onDone }: O
       fd.append("website", website);
       if (mode === "pdf" && file) fd.append("file", file);
       else fd.append("url", url.trim());
+      fd.append("permission", permission);
+      if (permission === "no") fd.append("creator_email", creatorEmail.trim());
+      else if (permImage) fd.append("permission_image", permImage);
       await apiUpload<Resource>("/resources", fd);
       return cid;
     },
@@ -123,7 +152,7 @@ function AddForm({ courseId: initialCourseId, branchId, initialType, onDone }: O
   const SourceIcon = source ? SOURCE_META[source].icon : null;
 
   return (
-    <form onSubmit={submit} className="space-y-5" data-testid="add-resource-form">
+    <form onSubmit={submit} noValidate className="space-y-5" data-testid="add-resource-form">
       <section className="space-y-2">
         <Label>{t("course")}</Label>
         {selected ? (
@@ -274,6 +303,72 @@ function AddForm({ courseId: initialCourseId, branchId, initialType, onDone }: O
             <Textarea id="r-desc" value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} data-testid="resource-description-input" />
           </div>
         </section>
+
+      <section className="space-y-3" data-testid="resource-permission">
+        <Label id="r-perm-q">{t("permissionQ")}</Label>
+        <div role="radiogroup" aria-labelledby="r-perm-q" className="grid grid-cols-2 gap-2 rounded-xl bg-secondary/60 p-1">
+          {(["yes", "no"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={permission === k}
+              onClick={() => setPermission(k)}
+              className={cn(
+                "inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm transition-colors duration-150",
+                permission === k ? "bg-card text-sage shadow-sm ring-1 ring-primary/30" : "text-muted-foreground hover:text-foreground",
+              )}
+              data-testid={`resource-permission-${k}`}
+            >
+              {k === "yes" ? <Check className="size-4" /> : <X className="size-4" />}
+              {t(k === "yes" ? "permissionYes" : "permissionNo")}
+            </button>
+          ))}
+        </div>
+        {permission === "no" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="r-creator-email">{t("creatorEmail")}</Label>
+            <Input
+              id="r-creator-email"
+              type="email"
+              dir="ltr"
+              inputMode="email"
+              autoComplete="off"
+              maxLength={254}
+              placeholder="name@ksu.edu.sa"
+              value={creatorEmail}
+              onChange={(e) => setCreatorEmail(e.target.value)}
+              data-testid="resource-creator-email-input"
+            />
+            <p className="text-xs text-muted-foreground">{t("creatorEmailHint")}</p>
+          </div>
+        )}
+        {permission === "yes" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="r-perm-image">{t("permissionImage")}</Label>
+            <label
+              className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed border-border px-4 py-5 text-center transition-colors duration-150 hover:border-primary/40 hover:bg-primary/5"
+              data-testid="resource-permission-dropzone"
+            >
+              {permPreview ? (
+                <img src={permPreview} alt="" className="max-h-40 rounded-lg object-contain" data-testid="resource-permission-preview" />
+              ) : (
+                <ImagePlus className="size-5 text-sage" />
+              )}
+              <span className="max-w-full truncate text-sm font-medium">{permImage ? permImage.name : t("chooseImage")}</span>
+              <span className="text-xs text-muted-foreground">{permImage ? formatBytes(permImage.size) : t("imageHint")}</span>
+              <input
+                id="r-perm-image"
+                type="file"
+                accept={IMAGE_ACCEPT}
+                className="sr-only"
+                onChange={(e) => setPermImage(e.target.files?.[0] ?? null)}
+                data-testid="resource-permission-image-input"
+              />
+            </label>
+          </div>
+        )}
+      </section>
 
       <input
         type="text"

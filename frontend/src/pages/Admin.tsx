@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, Link2Off, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { Download, Image as ImageIcon, Link2Off, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Upload, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/Cards";
@@ -195,6 +195,7 @@ export default function Admin() {
         <TabsList className="flex-wrap">
           <TabsTrigger value="reports" data-testid="admin-tab-reports">{t("reportsTab")} ({data?.reports.length ?? 0})</TabsTrigger>
           <TabsTrigger value="broken" data-testid="admin-tab-broken">{t("brokenTab")} ({data?.broken.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="permissions" data-testid="admin-tab-permissions">{t("permissionsTab")} ({data?.permissions.length ?? 0})</TabsTrigger>
           <TabsTrigger value="branches" data-testid="admin-tab-branches">{t("branchesTab")}</TabsTrigger>
           <TabsTrigger value="data" data-testid="admin-tab-data">{t("dataTab")}</TabsTrigger>
         </TabsList>
@@ -257,6 +258,60 @@ export default function Admin() {
                     {t("goToItem")}
                   </Link>
                   <Button variant="outline" size="sm" className="text-red-300" onClick={() => window.confirm(t("confirmDelete")) && delRes.mutate(r.id)} data-testid="admin-broken-delete">
+                    <Trash2 className="size-3.5" />
+                    {t("delete")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="permissions" className="mt-4">
+          {!data || data.permissions.length === 0 ? (
+            <EmptyState text={t("noPermissions")} testid="admin-no-permissions" />
+          ) : (
+            <ul className="space-y-2">
+              {data.permissions.map(({ resource: r, course, permission, creator_email, has_image }) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3" data-testid={`admin-permission-${r.id}`}>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-xs",
+                      permission === "yes" ? "bg-primary/12 text-sage" : "bg-amber-300/10 text-amber-200",
+                    )}
+                  >
+                    {t(permission === "yes" ? "permGiven" : "permMissing")}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{resourceTitle(r, lang)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {courseCode(course, lang)} · {formatDate(r.created_at, lang)}
+                      {creator_email && (
+                        <>
+                          {" · "}
+                          <a href={`mailto:${creator_email}`} dir="ltr" className="text-sage underline-offset-2 hover:underline" data-testid="admin-permission-email">
+                            {creator_email}
+                          </a>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  {has_image && (
+                    <a
+                      href={`/api/admin/resources/${r.id}/permission-image`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                      data-testid="admin-permission-image"
+                    >
+                      <ImageIcon className="size-3.5" />
+                      {t("viewProof")}
+                    </a>
+                  )}
+                  <Link to={`/course/${course.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })} data-testid="admin-permission-goto">
+                    {t("goToItem")}
+                  </Link>
+                  <Button variant="outline" size="sm" className="text-red-300" onClick={() => window.confirm(t("confirmDelete")) && delRes.mutate(r.id)} data-testid="admin-permission-delete">
                     <Trash2 className="size-3.5" />
                     {t("delete")}
                   </Button>

@@ -5,6 +5,8 @@ from pathlib import Path
 import httpx
 from dotenv import dotenv_values
 
+PERM = {"permission": "no", "creator_email": "maker@example.com"}
+
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8001").rstrip("/") + "/api"
 ENV = dotenv_values(Path(__file__).parent.parent / ".env")
 fails: list[str] = []
@@ -28,7 +30,7 @@ check("home 200", c.get("/home").status_code == 200)
 check("course open 200", c.post(f"/courses/{course['id']}/open").status_code == 200)
 
 def add_link(url, **kw):
-    data = {"course_id": course["id"], "title": "SMOKE link", "type": "notes", "kind": "link", "url": url, **kw}
+    data = {"course_id": course["id"], "title": "SMOKE link", "type": "notes", **PERM, "kind": "link", "url": url, **kw}
     return c.post("/resources", data=data)
 
 r = add_link("https://example.com/a")
@@ -49,7 +51,7 @@ if link_id:
     check("report accepted", c.post("/reports", json={"target_type": "resource", "target_id": link_id, "reason": "broken"}).status_code == 200)
 
 pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
-up = c.post("/resources", data={"course_id": course["id"], "title": "ورقة الرسم للاوتوكاد SMOKE", "type": "notes", "kind": "pdf"},
+up = c.post("/resources", data={"course_id": course["id"], "title": "ورقة الرسم للاوتوكاد SMOKE", "type": "notes", **PERM, "kind": "pdf"},
             files={"file": ("x.pdf", io.BytesIO(pdf), "application/pdf")})
 check("upload pdf", up.status_code == 200, up.text)
 pdf_id = up.json().get("id") if up.status_code == 200 else None
@@ -57,7 +59,7 @@ if pdf_id:
     dl = c.get(f"/resources/{pdf_id}/open")
     check("download pdf w/ Arabic title 200", dl.status_code == 200 and dl.content == pdf, f"{dl.status_code}")
     check("download has filename*", "filename*=UTF-8''" in dl.headers.get("content-disposition", ""))
-bad = c.post("/resources", data={"course_id": course["id"], "title": "SMOKE bad", "type": "notes", "kind": "pdf"},
+bad = c.post("/resources", data={"course_id": course["id"], "title": "SMOKE bad", "type": "notes", **PERM, "kind": "pdf"},
              files={"file": ("x.pdf", io.BytesIO(b"not a pdf"), "application/pdf")})
 check("non-pdf rejected 415", bad.status_code == 415)
 

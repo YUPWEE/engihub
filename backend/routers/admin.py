@@ -19,7 +19,7 @@ from lib.security import (
 from lib.textnorm import detect_source, is_personal_contact, norm_number, split_code, valid_https
 from models.schemas import (
     AdminCounts, AdminLogin, AdminMe, AdminOverview, AIStatus, Branch, BranchIn, Course, CourseUpdate, ImportIn,
-    ImportResourcesResult, ImportResult, OkOut, Report, ReportOut, Resource, ResourceType, ResourceUpdate,
+    ImportResourcesResult, ImportResult, OkOut, PermissionItem, Report, ReportOut, Resource, ResourceType, ResourceUpdate,
     ResourceWithCourse, StorageInfo, SiteSettings, StudySession, StudySessionUpdate, new_id,
 )
 
@@ -66,7 +66,10 @@ async def overview():
     broken_docs = await db.resources.find(
         {"kind": "link", "$or": [{"link_status": "broken"}, {"reported_broken": True}]}, {"_id": 0}
     ).to_list(5000)
-    course_ids = {d["course_id"] for d in [*rdocs.values(), *sdocs.values(), *broken_docs]}
+    perm_docs = await db.resources.find(
+        {"permission": {"$in": ["yes", "no"]}}, {"_id": 0}
+    ).sort("created_at", -1).to_list(500)
+    course_ids = {d["course_id"] for d in [*rdocs.values(), *sdocs.values(), *broken_docs, *perm_docs]}
     courses = await courses_by_ids(list(course_ids))
 
     out: list[ReportOut] = []
@@ -78,12 +81,15 @@ async def overview():
                              course_code=courses[cid].code_ar if cid in courses else ""))
     broken = [ResourceWithCourse(resource=to_resource(d), course=courses[d["course_id"]])
               for d in broken_docs if d["course_id"] in courses]
+    permissions = [PermissionItem(resource=to_resource(d), course=courses[d["course_id"]], permission=d["permission"],
+                                  creator_email=d.get("creator_email") or "", has_image=bool(d.get("permission_image")))
+                   for d in perm_docs if d["course_id"] in courses]
     counts = AdminCounts(
         branches=await db.branches.count_documents({}), courses=await db.courses.count_documents({}),
         resources=await db.resources.count_documents({}), sessions=await db.sessions.count_documents({}),
     )
     storage_info = StorageInfo(used_bytes=await storage.used_bytes(), quota_bytes=storage.quota_bytes())
-    return AdminOverview(reports=out, broken=broken, storage=storage_info, counts=counts)
+    return AdminOverview(reports=out, broken=broken, permissions=permissions, storage=storage_info, counts=counts)
 
 
 async def _refresh_flags(target_type: str, target_id: str) -> None:
@@ -130,13 +136,29 @@ async def ai_reindex():
 
 
 async def _delete_resource_docs(query: dict) -> None:
-    docs = await db.resources.find(query, {"_id": 0, "id": 1, "file_name": 1}).to_list(100000)
+    docs = await db.resources.find(query, {"_id": 0, "id": 1, "file_name": 1, "permission_image": 1}).to_list(100000)
     for d in docs:
         await storage.delete_file(d.get("file_name"))
+        await storage.delete_file(d.get("permission_image"))
     ids = [d["id"] for d in docs]
     await db.resources.delete_many({"id": {"$in": ids}})
     await db.reports.delete_many({"target_type": "resource", "target_id": {"$in": ids}})
     semantic.schedule_sync()
+
+
+@guarded.get("/resources/{resource_id}/permission-image")
+async def permission_image(resource_id: str):
+    doc = await db.resources.find_one({"id": resource_id}, {"_id": 0, "permission_image": 1})
+    name = (doc or {}).get("permission_image")
+    data = await storage.read_pdf(name)
+    if data is None:
+        raise HTTPException(status_code=404, detail="file_missing")
+    mime = storage.IMAGE_TYPES.get(name.rsplit(".", 1)[-1], "application/octet-stream")
+    return Response(data, media_type=mime, headers={
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+        "Cache-Control": "private, no-store",
+    })
 
 
 @guarded.patch("/resources/{resource_id}", response_model=Resource)
