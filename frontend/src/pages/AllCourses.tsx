@@ -3,8 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { CourseCard, EmptyState, SkeletonGrid } from "@/components/Cards";
 import { AddCourseButton, AddCourseDialog } from "@/components/CourseFields";
-import { useSearchIndex } from "@/components/SearchBox";
-import { Input } from "@/components/ui/input";
+import { SearchBox, useSearchIndex } from "@/components/SearchBox";
 import { useI18n } from "@/lib/i18n";
 import { useCatalog } from "@/lib/queries";
 import { parseCode, searchCourses } from "@/lib/search";
@@ -43,13 +42,16 @@ export default function AllCourses() {
         </div>
       </div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t("searchPlaceholder")}
-          className="h-11 flex-1 rounded-xl"
-          data-testid="all-courses-filter-input"
-        />
+        <div className="flex-1">
+          <SearchBox
+            value={q}
+            onChange={setQ}
+            placeholder={t("searchPlaceholder")}
+            branchId={branch || undefined}
+            testid="all-courses-filter-input"
+            onAddCourse={() => setAddOpen(true)}
+          />
+        </div>
         <AddCourseButton onClick={() => setAddOpen(true)} className="h-11 w-full sm:w-auto" testid="all-courses-add-course-button" />
       </div>
       <div className="mb-6 flex flex-wrap gap-2" data-testid="branch-filter">
