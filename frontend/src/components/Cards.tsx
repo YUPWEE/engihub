@@ -32,13 +32,15 @@ export function BranchCard({ branch, count, index }: { branch: Branch; count: nu
   );
 }
 
-export function CourseCard({ course, meta, index = 0 }: { course: Course; meta?: ReactNode; index?: number }) {
+export function CourseCard({ course, meta, index = 0, eager = false }: { course: Course; meta?: ReactNode; index?: number; eager?: boolean }) {
   const { t, lang } = useI18n();
   return (
     <Link
       to={`/course/${course.id}`}
       className="group flex flex-col gap-2 rounded-2xl border border-border bg-card p-4 transition-[translate,scale,border-color,box-shadow] duration-500 ease-(--ease-quint) hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-[0_22px_44px_-22px_rgb(0_0_0/0.7)] active:scale-[0.98] active:duration-75"
       data-reveal="card"
+      data-in={eager ? "" : undefined}
+      data-eager={eager ? "" : undefined}
       style={stagger(index)}
       data-testid={`course-card-${course.id}`}
     >

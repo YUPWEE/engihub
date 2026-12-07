@@ -206,6 +206,9 @@ html[dir="ltr"] { --slide: -12px; }
 .motion [data-reveal] {
     --reveal-delay: calc(min(var(--i, 0), 8) * 70ms);
 }
+.motion [data-reveal][data-eager] {
+    --reveal-delay: calc(min(var(--i, 0), 30) * 45ms);
+}
 .motion [data-reveal="focus"]:not([data-in]) { opacity: 0; filter: blur(6px); transform: translateY(10px); }
 .motion [data-reveal="fade"]:not([data-in]) { opacity: 0; }
 .motion [data-reveal="slide"]:not([data-in]) { opacity: 0; transform: translateX(var(--slide)); }

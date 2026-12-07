@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { AddResourceDialog } from "@/components/AddResourceDialog";
 import { CourseCard, EmptyState, SkeletonGrid } from "@/components/Cards";
 import { AddCourseButton, AddCourseDialog } from "@/components/CourseFields";
 import { SearchBox, useSearchIndex } from "@/components/SearchBox";
@@ -16,7 +14,6 @@ export default function BranchPage() {
   const { data: catalog } = useCatalog();
   const index = useSearchIndex();
   const [q, setQ] = useState("");
-  const [addRes, setAddRes] = useState(false);
   const [addCourse, setAddCourse] = useState(false);
 
   if (!catalog) return <div className="mx-auto max-w-6xl px-4 py-10"><SkeletonGrid n={6} className="sm:grid-cols-3" /></div>;
@@ -48,11 +45,7 @@ export default function BranchPage() {
           </div>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-1 sm:flex-row sm:items-center sm:gap-3">
-          <AddCourseButton onClick={() => setAddCourse(true)} className="order-2 w-full sm:order-1 sm:mx-auto sm:w-auto" testid="branch-add-course-button" />
-          <Button size="lg" className="order-1 w-full rounded-full sm:order-2 sm:w-auto" onClick={() => setAddRes(true)} data-testid="branch-add-resource-button">
-            <Plus className="size-4" />
-            {t("addResource")}
-          </Button>
+          <AddCourseButton onClick={() => setAddCourse(true)} className="w-full sm:ms-auto sm:w-auto" testid="branch-add-course-button" />
         </div>
       </section>
       <div className="mb-6 max-w-xl">
@@ -72,11 +65,10 @@ export default function BranchPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="branch-courses-grid">
           {shown.map((c, i) => (
-            <CourseCard key={c.id} course={c} index={i} />
+            <CourseCard key={c.id} course={c} index={i} eager />
           ))}
         </div>
       )}
-      <AddResourceDialog open={addRes} onOpenChange={setAddRes} branchId={id} />
       <AddCourseDialog open={addCourse} onOpenChange={setAddCourse} initial={{ branch_id: id, number: "", name_ar: "", name_en: "" }} />
     </div>
   );
