@@ -167,7 +167,6 @@ def build(nodes: dict) -> list[dict]:
             elif n["mime"] != "application/vnd.google-apps.shortcut":
                 add(code, segs, n["name"], file_url(n), n["mime"])
 
-    seen_codes = set()
     for level_id in nodes[ROOT]["children"]:
         level = nodes[level_id]
         if not (level["folder"] and level["name"].startswith("مقررات")):
@@ -178,10 +177,6 @@ def build(nodes: dict) -> list[dict]:
             if not (course["folder"] and m) or not files_under(cid):
                 continue
             code = f"{m.group(1)} {m.group(2)}"
-            if code not in seen_codes:
-                seen_codes.add(code)
-                rows.append({"code": code, "type": "other", "title": "مجلد المقرر كاملاً على Google Drive",
-                             "url": f"https://drive.google.com/drive/folders/{cid}", "section": "", "has_solutions": ""})
             walk(cid, code)
     return rows
 
