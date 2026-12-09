@@ -13,6 +13,7 @@ load_dotenv(ROOT_DIR / '.env')
 
 from lib.db import client, ensure_indexes  # noqa: E402
 from lib import cache, semantic, translations  # noqa: E402
+from lib.keepawake import keep_awake_loop  # noqa: E402
 from lib.linkcheck import link_check_loop  # noqa: E402
 from lib.seed import seed_if_empty  # noqa: E402
 from routers import admin as admin_routes  # noqa: E402
@@ -30,11 +31,13 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logging.getLogger(__name__).error("applying translations failed: %s", exc)
     app.state.link_task = asyncio.create_task(link_check_loop())
+    app.state.awake_task = asyncio.create_task(keep_awake_loop())
     semantic.schedule_sync(delay=20)
     yield
-    app.state.link_task.cancel()
-    with suppress(asyncio.CancelledError):
-        await app.state.link_task
+    for task in (app.state.link_task, app.state.awake_task):
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
     client.close()
 
 
