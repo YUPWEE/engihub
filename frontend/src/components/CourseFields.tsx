@@ -35,7 +35,7 @@ export function CourseFields({ value, onChange, prefix }: { value: NewCourse; on
   const branches = data?.branches ?? [];
   const label = (id: string) => {
     const b = branches.find((x) => x.id === id);
-    return b ? `${lang === "ar" ? b.code_ar : b.code_en} — ${lang === "ar" ? b.name_ar : b.name_en}` : "";
+    return b ? `${lang === "ar" ? b.code_ar : b.code_en} · ${lang === "ar" ? b.name_ar : b.name_en}` : "";
   };
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -147,7 +147,7 @@ function AddCourseForm({ initial, onDone }: { initial: NewCourse; onDone: () => 
   };
   const branchLabel = (id: string) => {
     const b = branches.find((x) => x.id === id);
-    return b ? `${lang === "ar" ? b.code_ar : b.code_en} — ${lang === "ar" ? b.name_ar : b.name_en}` : "";
+    return b ? `${lang === "ar" ? b.code_ar : b.code_en} · ${lang === "ar" ? b.name_ar : b.name_en}` : "";
   };
   return (
     <form onSubmit={submit} className="space-y-4" data-testid="add-course-form">

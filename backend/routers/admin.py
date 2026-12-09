@@ -75,7 +75,7 @@ async def overview():
     out: list[ReportOut] = []
     for r in reports:
         target = rdocs.get(r.target_id) if r.target_type == "resource" else sdocs.get(r.target_id)
-        title = (target or {}).get("title") or (target or {}).get("name") or "—"
+        title = (target or {}).get("title") or (target or {}).get("name") or "-"
         cid = (target or {}).get("course_id")
         out.append(ReportOut(**r.model_dump(), target_title=title, course_id=cid,
                              course_code=courses[cid].code_ar if cid in courses else ""))
